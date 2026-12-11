@@ -1,0 +1,45 @@
+services:
+  # Runs the real Tachiyomi / Mihon extensions. Not exposed to the network:
+  # only the Yomu container talks to it.
+  suwayomi:
+    image: ghcr.io/suwayomi/suwayomi-server:stable
+    container_name: yomu-suwayomi
+    restart: unless-stopped
+    environment:
+      - TZ=${TZ:-Europe/Berlin}
+      # The built-in Suwayomi web UI is not needed
+      - WEB_UI_ENABLED=false
+      # Optional: extension repositories as a JSON array. Leave empty to manage them in the app
+      # (More → Repositories). If set, this list replaces the app-managed list on every restart.
+      - EXTENSION_STORES=${EXTENSION_REPOS:-}
+      # Check the library for new chapters every N hours (0 = off)
+      - UPDATE_INTERVAL=${UPDATE_INTERVAL:-12}
+      # Optional: solve Cloudflare challenges via FlareSolverr (see the commented service below)
+      # - FLARESOLVERR_ENABLED=true
+      # - FLARESOLVERR_URL=http://flaresolverr:8191
+    volumes:
+      - ./data/suwayomi:/home/suwayomi/.local/share/Tachidesk
+
+  yomu:
+    build: .
+    image: yomu:latest
+    container_name: yomu
+    restart: unless-stopped
+    depends_on:
+      - suwayomi
+    environment:
+      - SUWAYOMI_URL=http://suwayomi:4567
+      # Strongly recommended if the app is reachable from the internet:
+      - APP_PASSWORD=${APP_PASSWORD:-}
+      # Keeps you signed in across container restarts. Generate with: openssl rand -hex 32
+      - SESSION_SECRET=${SESSION_SECRET:-}
+      # Set to true when serving via HTTPS (reverse proxy)
+      - COOKIE_SECURE=${COOKIE_SECURE:-false}
+      - TRUST_PROXY=${TRUST_PROXY:-false}
+    ports:
+      - "${PORT:-8080}:8080"
+
+  # flaresolverr:
+  #   image: ghcr.io/flaresolverr/flaresolverr:latest
+  #   container_name: yomu-flaresolverr
+  #   restart: unless-stopped
